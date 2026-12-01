@@ -14,7 +14,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -186,6 +188,58 @@ class TestDoctor(TempProject):
         _, out, _ = run_cli("doctor", "--project", str(self.root), "--json", env_extra=self.env)
         data = json.loads(out)
         self.assertIn("always_on_total", data)
+
+    def always_on(self):
+        _, out, _ = run_cli("doctor", "--project", str(self.root), "--json", env_extra=self.env)
+        return {i["item"]: i["tokens"] for i in json.loads(out)["always_on"]}
+
+    def test_imported_files_are_counted(self):
+        self.write("CLAUDE.md", "@AGENTS.md\n\nSee @docs/rules.md for more.")
+        self.write("AGENTS.md", "a" * 400)
+        # A nested import is relative to the file that contains it, not the project.
+        self.write("docs/rules.md", "b" * 800 + "\n@extra.md")
+        self.write("docs/extra.md", "c" * 1200)
+        items = self.always_on()
+        self.assertEqual(items["AGENTS.md (imported)"], 100)
+        self.assertEqual(items["docs/rules.md (imported)"], len("b" * 800 + "\n@extra.md") // 4)
+        self.assertEqual(items["docs/extra.md (imported)"], 300)
+
+    def test_text_that_is_not_an_import_is_not_counted(self):
+        self.write("note.md", "n" * 400)
+        self.write("CLAUDE.md", "\n".join([
+            "Inline `@note.md` is code.",
+            "```", "@note.md", "```",
+            "<!-- @note.md -->",
+            "Mail me@note.md and ask @someone.",
+        ]))
+        self.assertEqual(list(self.always_on()), ["CLAUDE.md"])
+
+    def test_import_loop_counts_each_file_once(self):
+        self.write("CLAUDE.md", "@a.md\n@a.md\n@CLAUDE.md")
+        self.write("a.md", "@b.md")
+        self.write("b.md", "@a.md\n@CLAUDE.md")
+        self.assertEqual(sorted(self.always_on()),
+                         ["CLAUDE.md", "a.md (imported)", "b.md (imported)"])
+
+    def test_imports_stop_after_five_hops(self):
+        self.write("CLAUDE.md", "@f1.md")
+        for n in range(1, 7):
+            self.write("f{}.md".format(n), "@f{}.md".format(n + 1))
+        items = self.always_on()
+        self.assertIn("f5.md (imported)", items)
+        self.assertNotIn("f6.md (imported)", items)
+
+    def test_import_from_home_folder(self):
+        (Path(self._tmp.name) / "shared.md").write_text("s" * 400, encoding="utf-8")
+        self.write("CLAUDE.md", "@~/shared.md")
+        labels = [k for k in self.always_on() if "shared.md" in k]
+        self.assertEqual(len(labels), 1)
+
+    def test_big_imported_file_is_flagged_in_spanish(self):
+        self.write("CLAUDE.md", "@AGENTS.md")
+        self.write("AGENTS.md", "x" * 9000)
+        _, out, _ = run_cli("--lang", "es", "doctor", "--project", str(self.root), env_extra=self.env)
+        self.assertIn("AGENTS.md (importado) pesa unos", out)
 
 
 class TestInitConfig(TempProject):
@@ -421,13 +475,35 @@ class TestHooks(TempProject):
         _, out, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
         self.assertIn("HANDOVER.md", out)
         self.assertIn("160k", out)
-        self.assertIn("/clear", out)
-        self.assertIn("STEP 3", out)
+        self.assertIn("handover --write", out)
+        self.assertIn("new chat", out)
         _, again, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
         self.assertEqual(again.strip(), "")
-        make_transcript(tr, 215_000)  # grew by more than the step
-        _, more, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
-        self.assertIn("215k", more)
+        make_transcript(tr, 215_000)  # grew, but not to the second level: stays quiet
+        _, quiet, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
+        self.assertEqual(quiet.strip(), "")
+        make_transcript(tr, 260_000)  # second and last level
+        _, last, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
+        self.assertIn("LAST NOTICE", last)
+        self.assertIn("260k", last)
+        make_transcript(tr, 400_000)
+        _, done, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
+        self.assertEqual(done.strip(), "")
+
+    def test_prompt_hook_coordinator_session_warned_once(self):
+        tr = self.root / "t.jsonl"
+        sid = "coord-%d" % os.getpid()
+        self.addCleanup(lambda: frugal._marker_path(sid).exists() and frugal._marker_path(sid).unlink())
+        make_transcript(tr, 160_000)
+        with tr.open("a", encoding="utf-8") as fh:
+            for _ in range(4):
+                fh.write(json.dumps({"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "name": "mcp__ccd_session__start_session", "input": {}}]}}) + "\n")
+        _, out, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid}, lang="es")
+        self.assertIn("lanzó 4 sesiones", out)
+        self.assertIn("handover --write", out)
+        _, again, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid}, lang="es")
+        self.assertNotIn("lanzó", again)
 
     def test_prompt_hook_spanish_and_threshold_flag(self):
         tr = self.root / "t.jsonl"
@@ -436,9 +512,13 @@ class TestHooks(TempProject):
         make_transcript(tr, 70_000)
         _, out, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid},
                               lang="es", extra=["--threshold", "50000"])
-        self.assertIn("Escribe HANDOVER.md", out)
-        self.assertIn("PASO 3", out)
-        self.assertIn("Lee HANDOVER.md y contin", out)
+        self.assertIn("ejecuta `python", out)  # for Claude, after the user types the word
+        self.assertIn("Escribe **guardar**", out)
+        self.assertIn("Sigue donde quedamos", out)
+        notice = out.split("---")[1]  # what the user sees: plain words, no commands
+        self.assertIn("chat nuevo", notice)
+        for word in ("python", "HANDOVER", "handover", "token", "/clear"):
+            self.assertNotIn(word, notice)
 
     def test_hooks_never_fail_on_garbage_input(self):
         for event in ("prompt", "precompact", "start"):
@@ -450,11 +530,12 @@ class TestHooks(TempProject):
     def test_start_hook_gives_reading_rule_and_mentions_fresh_handover(self):
         _, out, _ = self.hook("start", {"cwd": str(self.root), "source": "startup"})
         self.assertIn("Reading rule", out)
-        self.assertNotIn("HANDOVER.md", out)
+        self.assertIn("One task per session", out)
+        self.assertNotIn("HANDOVER.md exists", out)
         self.write("HANDOVER.md", "# h\n")
         _, out, _ = self.hook("start", {"cwd": str(self.root), "source": "startup"})
         self.assertIn("Reading rule", out)
-        self.assertIn("HANDOVER.md", out)
+        self.assertIn("HANDOVER.md exists", out)
         _, out, _ = self.hook("start", {"cwd": str(self.root), "source": "resume"})
         self.assertEqual(out.strip(), "")
         old = self.root / "HANDOVER.md"
@@ -462,7 +543,7 @@ class TestHooks(TempProject):
         os.utime(str(old), (past, past))
         _, out, _ = self.hook("start", {"cwd": str(self.root), "source": "clear"})
         self.assertIn("Reading rule", out)
-        self.assertNotIn("HANDOVER.md", out)
+        self.assertNotIn("HANDOVER.md exists", out)
 
     def test_start_hook_rule_in_spanish(self):
         _, out, _ = self.hook("start", {"cwd": str(self.root), "source": "startup"}, lang="es")
@@ -582,6 +663,166 @@ class TestCli(unittest.TestCase):
                     self.assertIn(a.name.split(".")[0], allowed)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 self.assertIn(node.module.split(".")[0], allowed)
+
+
+def stamp(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def timed_transcript(path, steps):
+    """steps: list of (epoch, context_tokens, cache_write). Starts with a skill listing."""
+    recs = [{"type": "attachment", "timestamp": stamp(steps[0][0]), "attachment": {
+        "type": "skill_listing", "content": "- frugal: save tokens\n- bigplug:one: " + "x" * 8000
+                                            + "\n- bigplug:two: " + "y" * 4000}}]
+    for i, (ts, ctx, cw) in enumerate(steps):
+        recs.append({"type": "user", "timestamp": stamp(ts), "message": {"role": "user", "content": "go"}})
+        recs.append({"type": "assistant", "timestamp": stamp(ts), "message": {
+            "id": "m%d" % i, "role": "assistant", "content": [],
+            "usage": {"input_tokens": 5, "cache_creation_input_tokens": cw,
+                      "cache_read_input_tokens": ctx - cw - 5, "output_tokens": 10}}})
+    Path(path).write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+
+
+class TestPausesAndHandover(TempProject):
+    def hook(self, payload, lang="en"):
+        return run_cli("--lang", lang, "hook", "prompt", env_extra=self.env, stdin=json.dumps(payload))
+
+    def test_prompt_after_long_pause_on_big_context_warns(self):
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        timed_transcript(tr, [(now - 4 * 3600, 70_000, 70_000), (now - 3 * 3600, 130_000, 5_000)])
+        sid = "pause1-%d" % os.getpid()
+        self.addCleanup(lambda: frugal._marker_path(sid).exists() and frugal._marker_path(sid).unlink())
+        _, out, _ = self.hook({"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)}, "es")
+        self.assertIn("en pausa", out)
+        self.assertIn("chat nuevo", out)
+
+    def test_short_pause_or_small_context_stays_quiet(self):
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        timed_transcript(tr, [(now - 600, 130_000 - 1, 1_000)])  # 10 min: cache still warm
+        sid = "pause2-%d" % os.getpid()
+        marker = frugal._marker_path(sid)
+        self.addCleanup(lambda: marker.exists() and marker.unlink())
+        _, out, _ = self.hook({"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)})
+        self.assertNotIn("idle", out)
+        timed_transcript(tr, [(now - 5 * 3600, 60_000, 60_000)])  # long pause, small context
+        _, out, _ = self.hook({"transcript_path": str(tr), "session_id": sid + "b", "cwd": str(self.root)})
+        self.assertEqual(out.strip(), "")
+
+    def test_handover_written_in_session_reminds_clear_once(self):
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        timed_transcript(tr, [(now - 1800, 70_000, 70_000), (now - 60, 150_000, 2_000)])
+        (self.root / "HANDOVER.md").write_text("# handover\n", encoding="utf-8")
+        sid = "ho-other-%d" % os.getpid()
+        self.addCleanup(lambda: frugal._marker_path(sid).exists() and frugal._marker_path(sid).unlink())
+        _, other, _ = self.hook({"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)})
+        self.assertNotIn("already written", other)  # written by another session
+        with tr.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "name": "Write", "input": {"file_path": str(self.root / "HANDOVER.md")}}]}}) + "\n")
+        sid = "ho-%d" % os.getpid()
+        for m in (frugal._marker_path("ho-" + sid), frugal._marker_path(sid)):
+            self.addCleanup(lambda m=m: m.exists() and m.unlink())
+        payload = {"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)}
+        _, out, _ = self.hook(payload)
+        self.assertIn("already written", out)
+        self.assertIn("Continue where we left off", out)
+        self.assertNotIn("/clear", out)
+        _, again, _ = self.hook(payload)
+        self.assertNotIn("already written", again)  # once per handover; the normal warning takes over
+
+    def test_old_handover_from_before_the_session_is_not_mentioned(self):
+        tr = self.root / "t.jsonl"
+        ho = self.root / "HANDOVER.md"
+        ho.write_text("# old\n", encoding="utf-8")
+        os.utime(ho, (time.time() - 7200, time.time() - 7200))
+        now = time.time()
+        timed_transcript(tr, [(now - 1800, 70_000, 70_000), (now - 60, 150_000, 2_000)])
+        sid = "ho-old-%d" % os.getpid()
+        marker = frugal._marker_path(sid)
+        self.addCleanup(lambda: marker.exists() and marker.unlink())
+        _, out, _ = self.hook({"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)})
+        self.assertNotIn("already written", out)
+        self.assertIn("HANDOVER.md", out)  # the normal threshold warning
+
+    def test_scan_session_counts_start_context_and_reloads(self):
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        timed_transcript(tr, [(now - 9000, 70_000, 70_000), (now - 8900, 80_000, 10_000),
+                              (now - 2000, 85_000, 85_000)])  # re-load after ~2 h idle
+        s = frugal.scan_session(tr)
+        self.assertEqual(s["base"], 70_000)
+        self.assertEqual((s["recache"], s["recache_n"]), (85_000, 1))
+
+    def test_startup_profile_splits_skill_listing_by_plugin(self):
+        tr = self.root / "t.jsonl"
+        timed_transcript(tr, [(time.time(), 70_000, 70_000)])
+        prof = frugal.startup_profile(tr)
+        self.assertEqual(prof["base"], 70_000)
+        self.assertGreater(prof["by_source"]["bigplug"], 2_500)
+        self.assertLess(prof["by_source"]["(personal and built-in skills)"], 50)
+
+    def test_hook_text_in_transcript_is_not_a_handover_written_here(self):
+        # The SessionStart hook and the warnings put "handover --write" in every transcript.
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        timed_transcript(tr, [(now - 1800, 70_000, 70_000), (now - 60, 150_000, 2_000)])
+        with tr.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "attachment", "attachment": {"type": "hook_additional_context",
+                "content": ["[Frugal] propose a handover (`python frugal.py --lang es handover --write`)"]}}) + "\n")
+            fh.write(json.dumps({"type": "user", "message": {"role": "user",
+                "content": "Run `python frugal.py handover --write` and fill it in"}}) + "\n")
+        (self.root / "HANDOVER.md").write_text("# from another session\n", encoding="utf-8")
+        self.assertFalse(frugal.wrote_handover(tr.read_bytes()))
+        sid = "ho-hooktext-%d" % os.getpid()
+        self.addCleanup(lambda: frugal._marker_path(sid).exists() and frugal._marker_path(sid).unlink())
+        _, out, _ = self.hook({"transcript_path": str(tr), "session_id": sid, "cwd": str(self.root)})
+        self.assertNotIn("already written", out)
+        with tr.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
+                "input": {"command": "python scripts/frugal.py --lang es handover --write"}}]}}) + "\n")
+        self.assertTrue(frugal.wrote_handover(tr.read_bytes()))
+
+    def test_status_reads_the_warning_level_from_the_marker(self):
+        slug = frugal.project_slug(self.root.resolve())
+        logs = self.home / "projects" / slug
+        logs.mkdir(parents=True)
+        stem = "st-%d" % os.getpid()
+        make_transcript(logs / (stem + ".jsonl"), 170_000)
+        self.addCleanup(lambda: frugal._marker_path(stem).exists() and frugal._marker_path(stem).unlink())
+        frugal._write_marker(stem, {"level": 1, "pause": 1})
+        _, out, _ = run_cli("status", "--project", str(self.root), env_extra=self.env)
+        self.assertIn("already warned at the 150k threshold", out)
+        self.assertNotIn("no warning is recorded yet", out)
+        frugal._write_marker(stem, {"level": 2})
+        _, out, _ = run_cli("--lang", "es", "status", "--project", str(self.root), env_extra=self.env)
+        self.assertIn("último aviso", out)
+
+    def test_short_pause_is_not_a_reload(self):
+        tr = self.root / "t.jsonl"
+        now = time.time()
+        # 10 min idle: the 1 h cache is still warm, so a big write is growth, not a re-load
+        timed_transcript(tr, [(now - 1000, 70_000, 70_000), (now - 400, 120_000, 50_000)])
+        s = frugal.scan_session(tr)
+        self.assertEqual((s["recache"], s["recache_n"]), (0, 0))
+
+    def test_audit_adds_subagent_logs_to_their_session(self):
+        logs = self.root / "logs"
+        proj = logs / "proj"
+        (proj / "sess" / "subagents").mkdir(parents=True)
+        now = time.time()
+        timed_transcript(proj / "sess.jsonl", [(now - 100, 20_000, 20_000)])
+        timed_transcript(proj / "sess" / "subagents" / "agent-a1.jsonl", [(now - 50, 30_000, 30_000)])
+        _, out, _ = run_cli("audit", "--root", str(logs), "--json", env_extra=self.env)
+        data = json.loads(out)
+        self.assertEqual(data["sessions"], 1)
+        self.assertEqual(data["subagent_logs"], 1)
+        self.assertEqual(data["totals"]["cache_write"], 50_000)
+        self.assertEqual(data["peak_context"], 20_000)  # context stays the parent's own
+        _, out, _ = run_cli("--lang", "es", "audit", "--root", str(logs), env_extra=self.env)
+        self.assertIn("subagentes", out)
 
 
 if __name__ == "__main__":

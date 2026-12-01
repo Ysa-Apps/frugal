@@ -31,7 +31,9 @@ Before `/clear`, `/compact`, a restart, or when context is clearly large:
    the path is relative to this skill's folder).
 2. Fill the `<placeholders>` in `HANDOVER.md`: goal, state, decisions, next step, traps.
    Keep it under ~150 lines. No transcripts, no logs.
-3. Tell the user: next session starts with "Read HANDOVER.md and continue from Next step."
+3. Tell the user, in plain words: open a new chat and type "Continue where we left off"
+   ("Sigue donde quedamos" in Spanish). To ask for a handover the user only types the word
+   "save" ("guardar"): never ask them to copy commands.
 
 Compact with a focus, never bare: `/compact keep <decisions and files>; drop logs`.
 
