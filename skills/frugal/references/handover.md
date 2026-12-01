@@ -41,4 +41,4 @@ already exists it appends a dated section instead of overwriting. In a git
 repository it also adds `HANDOVER.md` to `.gitignore` (use `--no-gitignore` to
 skip), because handovers often hold project details.
 
-Start the next session with: "Read HANDOVER.md and continue from Next step."
+Start the next session by typing: "Continue where we left off" ("Sigue donde quedamos").

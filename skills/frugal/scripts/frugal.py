@@ -29,7 +29,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "0.2.1"
+__version__ = "0.2.7"
 
 CHARS_PER_TOKEN = 4  # rough estimate, good enough to rank things
 
@@ -41,6 +41,28 @@ LANG = "en"
 
 ES = {
     "FRUGAL DOCTOR": "DIAGNÓSTICO FRUGAL",
+    "(personal and built-in skills)": "(skills personales e integradas)",
+    "start": "inicio",
+    "re-loads": "recargas",
+    "(start = context before any work; re-loads = context re-written after a pause, with how many times)":
+        "(inicio = contexto antes de trabajar; recargas = contexto vuelto a cargar tras una pausa, y cuántas veces)",
+    "Coming back to long sessions after a pause was ~{pct}% of the cost ({count} re-loads). "
+    "Write the handover before a break and start a new chat when you come back.":
+        "Volver a sesiones largas después de una pausa fue ~{pct}% del costo ({count} recargas). "
+        "Pide el traspaso antes de una pausa y abre un chat nuevo al volver.",
+    "Plugin '{name}' adds ~{tokens} tokens of skill descriptions to every message. "
+    "If you do not use it in this project, disable it here (/plugin, or \"enabledPlugins\" "
+    "in .claude/settings.json).":
+        "El plugin '{name}' añade ~{tokens} tokens de descripciones de skills a cada mensaje. "
+        "Si no lo usas en este proyecto, desactívalo aquí (/plugin, o \"enabledPlugins\" "
+        "en .claude/settings.json).",
+    "Measured in your latest session (before any work)": "Medido en tu última sesión (antes de trabajar)",
+    "Context at the first reply": "Contexto en la primera respuesta",
+    "Skill list (all plugins)": "Lista de skills (todos los plugins)",
+    "Tool names on standby": "Nombres de herramientas en espera",
+    "Connector instructions": "Instrucciones de conectores",
+    "(the rest is Claude Code's own instructions and tools; you cannot change it)":
+        "(el resto son instrucciones y herramientas propias de Claude Code; no se pueden cambiar)",
     "Project": "Proyecto",
     "Loaded on every session (estimated tokens)": "Se carga en cada sesión (tokens estimados)",
     "Always-on total": "Total siempre cargado",
@@ -76,6 +98,7 @@ ES = {
     "run `handover --write` once or add it to .gitignore.":
         "HANDOVER.md existe pero no está en .gitignore. Puede contener detalles del proyecto; "
         "ejecuta `handover --write` una vez o agrégalo a .gitignore.",
+    "{name} (imported)": "{name} (importado)",
     "No CLAUDE.md found in this project. Not an error; add one only for things Claude cannot infer.":
         "No hay CLAUDE.md en este proyecto. No es un error; agrégalo solo para lo que Claude no pueda deducir.",
     "Detected stack(s)": "Tecnologías detectadas",
@@ -144,18 +167,29 @@ ES = {
     "Wrote {path}. Fill in the <placeholders>; keep it under ~150 lines.":
         "Se escribió {path}. Completa los <marcadores>; mantenlo en menos de ~150 líneas.",
     "Appended a new section to {path}.": "Se agregó una sección nueva a {path}.",
+    "Rule for the next session": "Regla para la próxima sesión",
+    "- Open a NEW chat (or /clear) and do the Next step below, or what the user asks in their first message: one task only.\n"
+    "- When it is done and committed: write a new handover and open another new chat. "
+    "Do not start a second task in the same session.\n"
+    "- Before a long break (over 1 h), write the handover first; do not come back to a long chat.":
+        "- Abre un chat NUEVO (o /clear) y haz el Siguiente paso de abajo, o lo que el usuario pida en su primer mensaje: una sola tarea.\n"
+        "- Cuando esté hecho y con commit: escribe un handover nuevo y abre otro chat nuevo. "
+        "No empieces una segunda tarea en la misma sesión.\n"
+        "- Antes de una pausa larga (más de 1 h), escribe primero el handover; no vuelvas a un chat largo.",
+    "- Why: the session that wrote this reached ~{peak} tokens of context{reload}. "
+    "Past ~150k quality drops and every message costs more; one task per session is what saves the most.":
+        "- Por qué: la sesión que escribió esto llegó a ~{peak} tokens de contexto{reload}. "
+        "Pasados ~150k la calidad baja y cada mensaje cuesta más; una tarea por sesión es lo que más ahorra.",
+    " and was re-loaded {n} time(s) after a pause (~{tok} tokens)":
+        " y se recargó {n} vez/veces tras una pausa (~{tok} tokens)",
     "Added HANDOVER.md to {path} so it is not committed by accident.":
         "Se agregó HANDOVER.md a {path} para que no se suba por accidente.",
-    "Next session: \"Read HANDOVER.md and continue from Next step.\"":
-        "Próxima sesión: «Lee HANDOVER.md y continúa desde Siguiente paso.»",
     "FRUGAL INIT-CONFIG": "FRUGAL INIT-CONFIG",
     "Settings file": "Archivo de configuración",
     "Rules to add": "Reglas por agregar",
     "Already present": "Ya presentes",
     "Nothing to add: this file already blocks everything recommended.":
         "Nada que agregar: este archivo ya bloquea todo lo recomendado.",
-    "Dry run. Nothing was changed. Re-run with --apply to write the rules above.":
-        "Simulación. No se cambió nada. Vuelve a ejecutar con --apply para escribir las reglas de arriba.",
     "Backup saved to {path}": "Copia de seguridad guardada en {path}",
     "Wrote {count} new rule(s) to {path}": "Se escribieron {count} regla(s) nueva(s) en {path}",
     "Cannot read {path}: {error}. Nothing was changed.":
@@ -163,40 +197,6 @@ ES = {
     "{path} is not a JSON object. Nothing was changed.": "{path} no es un objeto JSON. No se cambió nada.",
     "Denied paths cannot be read by Claude even by accident.":
         "Claude no podrá leer estas rutas ni por accidente.",
-    "[Frugal] This session's context is now ~{k}k tokens (threshold {limit}k). Every new message re-sends all of it and quality drops. "
-    "Do what the user asked first. Then, at the very END of your reply, add this short notice (translate nothing, keep the code block exactly):\n"
-    "---\n"
-    "Frugal: this conversation is getting long (~{k}k). To save tokens, do it NOW, do not wait to finish the task. STEP 1: copy and paste this:\n"
-    "```\n"
-    "Write HANDOVER.md (max 40 lines): goal, decisions made, files changed, pending items and the exact next step. "
-    "Include uncommitted changes and any tools or scripts that live outside the repository. "
-             "When you finish, end your reply with: Now type /clear, then paste this in the new session: "
-             "Read HANDOVER.md and continue from its next step. (put that sentence in a code block).\n"
-    "```\n"
-    "STEP 2: type /clear\n"
-             "STEP 3: in the new session, copy and paste this:\n"
-             "```\n"
-             "Read HANDOVER.md and continue from its next step.\n"
-             "```\n"
-    "---\n"
-    "Do not write the handover yourself unless the user asks.":
-        "[Frugal] El contexto de esta sesión ya es de ~{k}k tokens (umbral {limit}k). Cada mensaje nuevo reenvía todo eso y la calidad baja. "
-        "Primero haz lo que el usuario pidió. Luego, al FINAL de tu respuesta, añade este aviso corto (copia el bloque de código tal cual):\n"
-        "---\n"
-        "Frugal: esta conversación ya es larga (~{k}k). Para ahorrar tokens, hazlo AHORA, no esperes a terminar la tarea. PASO 1: copia y pega esto:\n"
-        "```\n"
-        "Escribe HANDOVER.md (máx. 40 líneas): objetivo, decisiones tomadas, archivos modificados, pendientes y el siguiente paso exacto. "
-        "Incluye los cambios sin commit y las herramientas o scripts que estén fuera del repositorio. "
-        "Al terminar, cierra tu respuesta con: Ahora escribe /clear y luego pega esto en la sesión nueva: "
-        "Lee HANDOVER.md y continúa desde su siguiente paso. (pon esa frase en un bloque de código).\n"
-        "```\n"
-        "PASO 2: escribe /clear\n"
-        "PASO 3: en la sesión nueva, copia y pega esto:\n"
-        "```\n"
-        "Lee HANDOVER.md y continúa desde su siguiente paso.\n"
-        "```\n"
-        "---\n"
-        "No escribas el traspaso tú mismo salvo que el usuario lo pida.",
     "[Frugal] {name} exists (updated {age} ago). If the user is continuing earlier work, read it first and resume from its next step; otherwise ignore it.":
         "[Frugal] Existe {name} (actualizado hace {age}). Si el usuario continúa un trabajo anterior, léelo primero y retoma desde su siguiente paso; si no, ignóralo.",
     "Outside the repo": "Fuera del repositorio",
@@ -214,11 +214,14 @@ ES = {
     "Hooks installed in {path}: {names}": "Hooks instalados en {path}: {names}",
     "No Frugal hooks found. Run: init-config --global --hooks --apply":
         "No hay hooks de Frugal. Ejecuta: init-config --global --hooks --apply",
-    "Last warning was at ~{k}k tokens": "El último aviso fue a ~{k}k tokens",
+    "(includes {count} subagent log(s): their cost is added to the session that started them)":
+        "(incluye {count} registro(s) de subagentes: su costo se suma a la sesión que los lanzó)",
     "Verdict: the context is still under the threshold, so no warning is expected yet.":
         "Veredicto: el contexto aún no pasa el umbral, así que todavía no corresponde avisar.",
-    "Verdict: it already warned at ~{k}k; the next warning comes at ~{next}k.":
-        "Veredicto: ya avisó a ~{k}k; el siguiente aviso llega a ~{next}k.",
+    "Verdict: it already gave the last notice (past ~{k}k); no more warnings in this session.":
+        "Veredicto: ya dio el último aviso (pasados ~{k}k); en esta sesión no habrá más avisos.",
+    "Verdict: it already warned at the {limit}k threshold; the last notice comes at ~{next}k.":
+        "Veredicto: ya avisó al pasar el umbral de {limit}k; el último aviso llega a ~{next}k.",
     "Verdict: the context is over the threshold and no warning is recorded yet. "
     "The warning is checked when you send your next message: send one and look at the end of the reply. "
     "If it does not appear, reopen Claude Code (hooks load only at startup) and try again.":
@@ -233,6 +236,111 @@ ES = {
     "Wrote {count} new hook(s) to {path}": "Se escribieron {count} hook(s) nuevo(s) en {path}",
     "Dry run. Nothing was changed. Re-run with --apply to write the changes above.":
         "Simulación. No se cambió nada. Vuelve a ejecutar con --apply para escribir los cambios de arriba.",
+    "save": "guardar",
+    "Continue where we left off": "Sigue donde quedamos",
+    "minute": "minuto", "minutes": "minutos", "hour": "hora", "hours": "horas", "day": "día", "days": "días",
+    "Next session: open a new chat and type \"{phrase}\".":
+        "Próxima sesión: abre un chat nuevo y escribe «{phrase}».",
+    "run `python \"{script}\" --lang {lang} handover --write` (it writes HANDOVER.md) and fill in its "
+    "<placeholders> (max 40 lines): goal, decisions, files changed, pending items, exact next step, "
+    "uncommitted changes and tools outside the repository{extra}. Keep the \"Rule for the next session\" "
+    "section. Then end your reply with exactly this notice:\n"
+    "---\n"
+    "**Frugal · Your progress is saved**\n"
+    "Now open a new chat and type:\n"
+    "```\n{phrase}\n```\n"
+    "---":
+        "ejecuta `python \"{script}\" --lang {lang} handover --write` (escribe HANDOVER.md) y completa sus "
+        "<marcadores> (máx. 40 líneas): objetivo, decisiones, archivos cambiados, pendientes, siguiente paso exacto, "
+        "cambios sin commit y herramientas fuera del repositorio{extra}. Conserva la sección «Regla para la próxima "
+        "sesión». Luego cierra tu respuesta exactamente con este aviso:\n"
+        "---\n"
+        "**Frugal · Tu avance quedó guardado**\n"
+        "Ahora abre un chat nuevo y escribe:\n"
+        "```\n{phrase}\n```\n"
+        "---",
+    "If the user then writes «{word}» (or says yes to saving), do it yourself without asking anything "
+    "else: {how}\nDo not save on your own: wait for the user to write «{word}».":
+        "Si después el usuario escribe «{word}» (o dice que sí a guardar), hazlo tú sin preguntar nada más: "
+        "{how}\nNo guardes por tu cuenta: espera a que el usuario escriba «{word}».",
+    "{why} Do what the user asked first. Then, at the very END of your reply, add this notice as it is, "
+    "in plain words (you may put one fitting emoji before the title; no technical words, no commands):\n"
+    "---\n{notice}\n---\n{after}":
+        "{why} Primero haz lo que el usuario pidió. Luego, al FINAL de tu respuesta, añade este aviso tal cual, "
+        "en palabras sencillas (puedes poner un emoji adecuado antes del título; sin palabras técnicas ni comandos):\n"
+        "---\n{notice}\n---\n{after}",
+    "[Frugal] This session started {n} side sessions and carries ~{k}k tokens. Every time one of them "
+    "finishes, this session wakes up and re-sends all of it (often at full price after a pause).":
+        "[Frugal] Esta sesión lanzó {n} sesiones y tiene ~{k}k tokens. Cada vez que una de ellas termina, "
+        "esta sesión despierta y vuelve a enviar todo (a menudo a precio completo tras una pausa).",
+    "**Frugal · This conversation is coordinating {n} sessions**\n"
+    "Each time one of them finishes, this whole conversation is loaded again, and it is already long.\n"
+    "**What do I do?** Type **{word}** and I will write down how each session is doing, so you can "
+    "check their results from a new chat.":
+        "**Frugal · Esta conversación coordina {n} sesiones**\n"
+        "Cada vez que una termina, toda esta conversación se vuelve a cargar, y ya es larga.\n"
+        "**¿Qué hago?** Escribe **{word}** y anoto cómo va cada sesión, para que revises sus resultados "
+        "desde un chat nuevo.",
+    ", plus each side session (name, id, what it is doing, what is left)":
+        ", y además cada sesión lanzada (nombre, id, qué hace, qué falta)",
+    "[Frugal] This session was idle for {age} and carries ~{k}k tokens, so this message "
+    "re-loaded all of it at full price (the cache expires after a pause).":
+        "[Frugal] Esta sesión estuvo en pausa {age} y tiene ~{k}k tokens, así que este mensaje "
+        "volvió a cargar todo al precio completo (la caché vence tras una pausa).",
+    "**Frugal · You came back after {age}**\n"
+    "After a pause, a long conversation is loaded again in full, at full price.\n"
+    "**What do I do?** To go on with this, type **{word}** and continue in a new chat. "
+    "For a different task, just open a new chat.":
+        "**Frugal · Volviste después de {age}**\n"
+        "Tras una pausa, una conversación larga se vuelve a cargar entera y a precio completo.\n"
+        "**¿Qué hago?** Si sigues con esto, escribe **{word}** y continúa en un chat nuevo. "
+        "Si es otra tarea, solo abre un chat nuevo.",
+    "[Frugal] HANDOVER.md was already written in this session ({age} ago) but the conversation "
+    "goes on at ~{k}k tokens.":
+        "[Frugal] El HANDOVER.md ya se escribió en esta sesión (hace {age}), pero la conversación "
+        "sigue con ~{k}k tokens.",
+    "**Frugal · Your progress is already saved**\n"
+    "To stop spending here, open a new chat and type:\n"
+    "```\n{phrase}\n```":
+        "**Frugal · Tu avance ya está guardado**\n"
+        "Para no seguir gastando aquí, abre un chat nuevo y escribe:\n"
+        "```\n{phrase}\n```",
+    "[Frugal] LAST NOTICE: this session is now ~{k}k tokens, far past the {limit}k threshold. Each message "
+    "costs several times what it would in a new chat and answers get worse.":
+        "[Frugal] ÚLTIMO AVISO: esta sesión ya tiene ~{k}k tokens, muy por encima del umbral de {limit}k. Cada mensaje "
+        "cuesta varias veces lo que costaría en un chat nuevo y las respuestas empeoran.",
+    "**Frugal · Last notice: this conversation is very long**\n"
+    "Going on here costs several times more than in a new chat, and answers get worse.\n"
+    "**What do I do?** Type **{word}** and I will leave everything ready to go on in a new chat.":
+        "**Frugal · Último aviso: esta conversación ya es muy larga**\n"
+        "Seguir aquí cuesta varias veces más que en un chat nuevo, y las respuestas empeoran.\n"
+        "**¿Qué hago?** Escribe **{word}** y dejo todo listo para seguir en un chat nuevo.",
+    "[Frugal] This session's context is now ~{k}k tokens (threshold {limit}k). Every new message re-sends "
+    "all of it and quality drops.":
+        "[Frugal] El contexto de esta sesión ya es de ~{k}k tokens (umbral {limit}k). Cada mensaje nuevo vuelve a "
+        "enviar todo y la calidad baja.",
+    "**Frugal · This conversation is getting long**\n"
+    "Every new message costs more and answers can get worse. You can go on in a new chat without losing anything.\n"
+    "**What do I do?** Type **{word}** and I will leave everything ready.\n"
+    "*If your next request is a different task, no need to save: just open a new chat.*":
+        "**Frugal · Esta conversación ya va larga**\n"
+        "Cada mensaje nuevo cuesta más y las respuestas pueden empeorar. Puedes seguir en un chat nuevo sin perder nada.\n"
+        "**¿Qué hago?** Escribe **{word}** y yo dejo todo listo.\n"
+        "*Si lo próximo es otra tarea, no hace falta guardar: solo abre un chat nuevo.*",
+    "[Frugal] One task per session. When the task is done (and committed, if there is git), tell the "
+    "user in plain words that they can go on in a new chat without losing anything by typing **{word}**. "
+    "If the user writes «{word}», save the progress: run `python \"{script}\" --lang {lang} handover --write`, "
+    "fill in its <placeholders> (max 40 lines), keep its \"Rule for the next session\" section, and end by "
+    "telling them to open a new chat and type «{phrase}» (that phrase in a code block). "
+    "If the user writes «{phrase}», read HANDOVER.md and continue from its next step. "
+    "Do not write HANDOVER.md from scratch.":
+        "[Frugal] Una tarea por sesión. Cuando la tarea esté hecha (y con commit, si hay git), dile al usuario "
+        "en palabras sencillas que puede seguir en un chat nuevo sin perder nada escribiendo **{word}**. "
+        "Si el usuario escribe «{word}», guarda el avance: ejecuta `python \"{script}\" --lang {lang} handover --write`, "
+        "completa sus <marcadores> (máx. 40 líneas), conserva su sección «Regla para la próxima sesión» y termina "
+        "diciéndole que abra un chat nuevo y escriba «{phrase}» (esa frase en un bloque de código). "
+        "Si el usuario escribe «{phrase}», lee HANDOVER.md y continúa desde su siguiente paso. "
+        "No escribas HANDOVER.md desde cero.",
 }
 
 
@@ -541,26 +649,47 @@ def stale_paths(text, root):
     return missing
 
 
+IMPORT_MAX_DEPTH = 5  # Claude Code follows @imports up to five hops
+
+
+def imported_files(text, base_dir, seen, depth=1):
+    """Files a CLAUDE.md pulls in with `@path`, followed recursively.
+
+    Returns (path, text). Paths are relative to the importing file; code blocks,
+    inline code and HTML comments are not imports. A word like `@someone` that
+    names no file is skipped, and `seen` keeps a file that is imported twice (or
+    in a loop) from being counted twice."""
+    found = []
+    if depth > IMPORT_MAX_DEPTH:
+        return found
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"^ *(```|~~~).*?^ *\1[^\n]*$", "", text, flags=re.S | re.M)
+    text = re.sub(r"`[^`\n]*`", "", text)
+    for match in re.finditer(r"(?<![^\s])@(\S+)", text):
+        ref = match.group(1)
+        path = Path.home() / ref[2:] if ref.startswith(("~/", "~\\")) else Path(base_dir) / ref
+        try:
+            path = path.resolve()
+            if path in seen or not path.is_file():
+                continue
+        except (OSError, ValueError):  # not a valid path on this system
+            continue
+        content = read_text(path)
+        if content is None:
+            continue
+        seen.add(path)
+        found.append((path, content))
+        found.extend(imported_files(content, path.parent, seen, depth + 1))
+    return found
+
+
 def cmd_doctor(args):
     root = Path(args.project).resolve()
     items = []   # (label, est tokens)
     findings = []
     home = claude_home()
 
-    # CLAUDE.md files
-    claude_files = [
-        ("~/.claude/CLAUDE.md", home / "CLAUDE.md"),
-        ("CLAUDE.md", root / "CLAUDE.md"),
-        (".claude/CLAUDE.md", root / ".claude" / "CLAUDE.md"),
-        ("CLAUDE.local.md", root / "CLAUDE.local.md"),
-    ]
-    project_claude_found = False
-    for label, path in claude_files:
-        text = read_text(path)
-        if text is None:
-            continue
-        if label in ("CLAUDE.md", ".claude/CLAUDE.md"):
-            project_claude_found = True
+    def count_always_loaded(label, text):
         text_wo_comments = re.sub(r"<!--.*?-->", "", text, flags=re.S)
         tokens = est_tokens(text_wo_comments)
         lines = text.count("\n") + 1
@@ -570,6 +699,29 @@ def cmd_doctor(args):
                 "{label} is about {tokens} tokens ({lines} lines). It is paid on every message. "
                 "Keep only what Claude cannot infer from the code (aim for under ~1,000 tokens).",
                 label=label, tokens=human(tokens), lines=lines)))
+
+    # CLAUDE.md files
+    claude_files = [
+        ("~/.claude/CLAUDE.md", home / "CLAUDE.md"),
+        ("CLAUDE.md", root / "CLAUDE.md"),
+        (".claude/CLAUDE.md", root / ".claude" / "CLAUDE.md"),
+        ("CLAUDE.local.md", root / "CLAUDE.local.md"),
+    ]
+    project_claude_found = False
+    seen_imports = {path.resolve() for _label, path in claude_files}
+    for label, path in claude_files:
+        text = read_text(path)
+        if text is None:
+            continue
+        if label in ("CLAUDE.md", ".claude/CLAUDE.md"):
+            project_claude_found = True
+        count_always_loaded(label, text)
+        for imp_path, imp_text in imported_files(text, path.parent, seen_imports):
+            try:
+                name = imp_path.relative_to(root).as_posix()
+            except ValueError:  # outside the project
+                name = str(imp_path)
+            count_always_loaded(t("{name} (imported)", name=name), imp_text)
         if label in ("CLAUDE.md", ".claude/CLAUDE.md"):
             miss = stale_paths(text, root)
             if miss:
@@ -644,6 +796,20 @@ def cmd_doctor(args):
             "(often thousands of tokens). Disconnect the ones you are not using: {names}",
             count=len(mcp_names), names=", ".join(sorted(mcp_names)[:8]))))
 
+    # Measured: what the latest session of this project really loaded (plugins included)
+    logs = home / "projects"
+    recent, _slug = find_session_files(logs, str(root), None, 5) if logs.is_dir() else (None, None)
+    # the most recently STARTED session shows what loads today (an old session may still be open)
+    recent = sorted(recent or [], key=lambda f: first_timestamp(f) or 0, reverse=True)
+    measured = startup_profile(recent[0]) if recent else None
+    if measured and measured["base"]:
+        for source, tokens in sorted(measured["by_source"].items(), key=lambda kv: -kv[1]):
+            if tokens >= PLUGIN_WARN_TOKENS and source != t("(personal and built-in skills)"):
+                findings.append(("warn", t(
+                    "Plugin '{name}' adds ~{tokens} tokens of skill descriptions to every message. "
+                    "If you do not use it in this project, disable it here (/plugin, or \"enabledPlugins\" "
+                    "in .claude/settings.json).", name=source, tokens=human(tokens))))
+
     # Deny rules
     stacks = detect_stacks(root)
     recommended = recommended_deny(stacks)
@@ -673,6 +839,10 @@ def cmd_doctor(args):
             "project": str(root), "stacks": stacks,
             "always_on": [{"item": l, "tokens": tok} for l, tok in items],
             "always_on_total": total,
+            "measured_latest_session": None if not measured else {
+                "start_context": measured["base"], "skill_listing": measured["skills"],
+                "skill_listing_by_source": dict(measured["by_source"]),
+                "deferred_tool_names": measured["tools"], "mcp_instructions": measured["mcp"]},
             "findings": [{"level": lv, "message": msg} for lv, msg in findings],
         }, indent=2, ensure_ascii=False))
         return 1 if (args.strict and any(lv == "warn" for lv, _ in findings)) else 0
@@ -687,6 +857,15 @@ def cmd_doctor(args):
     for label, tokens in items:
         print("  {:<38}{:>8}".format(label, human(tokens)))
     print("  {:<38}{:>8}".format(t("Always-on total"), human(total)))
+    if measured and measured["base"]:
+        print("\n{}".format(t("Measured in your latest session (before any work)")))
+        print("  {:<38}{:>8}".format(t("Context at the first reply"), human(measured["base"])))
+        print("  {:<38}{:>8}".format(t("Skill list (all plugins)"), human(measured["skills"])))
+        for source, tokens in sorted(measured["by_source"].items(), key=lambda kv: -kv[1])[:6]:
+            print("    {:<36}{:>8}".format(source[:36], human(tokens)))
+        print("  {:<38}{:>8}".format(t("Tool names on standby"), human(measured["tools"])))
+        print("  {:<38}{:>8}".format(t("Connector instructions"), human(measured["mcp"])))
+        print("  " + t("(the rest is Claude Code's own instructions and tools; you cannot change it)"))
     print("\n{}".format(t("Findings")))
     warns = [f for f in findings if f[0] == "warn"]
     infos = [f for f in findings if f[0] == "info"]
@@ -731,6 +910,9 @@ def scan_session(path):
     turns = 0
     ctx_sum = 0
     ctx_n = 0
+    base = 0                 # context of the first message: what every session pays before any work
+    recache = recache_n = 0  # cache re-written after a pause (expired cache)
+    prev_ts = None
     with path.open(encoding="utf-8", errors="replace") as fh:
         for line in fh:
             try:
@@ -756,6 +938,13 @@ def scan_session(path):
                     usage["cache_write"] += cw
                     usage["cache_read"] += cr
                     usage["output"] += u.get("output_tokens", 0) or 0
+                    ts = parse_ts(rec.get("timestamp"))
+                    if not ctx_n:
+                        base = inp + cw + cr
+                    elif cw > RECACHE_MIN and ts and prev_ts and ts - prev_ts > RECACHE_GAP:
+                        recache += cw
+                        recache_n += 1
+                    prev_ts = ts or prev_ts
                     peak = max(peak, inp + cw + cr)
                     ctx_sum += inp + cw + cr
                     ctx_n += 1
@@ -789,7 +978,80 @@ def scan_session(path):
         "tool_calls": tool_calls, "tool_bytes": tool_bytes,
         "results": results, "turns": turns,
         "calls": ctx_n, "avg_ctx": (ctx_sum // ctx_n) if ctx_n else 0,
+        "base": base, "recache": recache, "recache_n": recache_n,
     }
+
+
+def with_subagents(stats):
+    """Add the subagents' logs (<session>/subagents/*.jsonl) to their parent session:
+    they are paid by the same conversation but live in their own files. Context
+    figures (start, peak, average) stay the parent's own."""
+    stats["subagents"] = 0
+    folder = stats["path"].with_suffix("") / "subagents"
+    for sub in sorted(folder.glob("*.jsonl")) if folder.is_dir() else []:
+        try:
+            s = scan_session(sub)
+        except OSError:
+            continue
+        stats["subagents"] += 1
+        for k, v in s["usage"].items():
+            stats["usage"][k] += v
+        for k, v in s["tool_calls"].items():
+            stats["tool_calls"][k] += v
+        for k, v in s["tool_bytes"].items():
+            stats["tool_bytes"][k] += v
+        stats["results"].extend(s["results"])
+        stats["recache"] += s["recache"]
+        stats["recache_n"] += s["recache_n"]
+    return stats
+
+
+def cost_units(usage):
+    """Rough relative price in input-token units: cache write 2x (1 h cache), cache read 0.1x, output 5x."""
+    return (usage["input"] + 2 * usage["cache_write"] + 0.1 * usage["cache_read"]
+            + 5 * usage["output"])
+
+
+def startup_profile(path):
+    """What the latest session loaded before the first reply: total context, and the
+    skill listing split by plugin (measured from the log, so plugins count too)."""
+    prof = {"base": 0, "skills": 0, "by_source": defaultdict(int), "tools": 0, "mcp": 0}
+    try:
+        fh = path.open(encoding="utf-8", errors="replace")
+    except OSError:
+        return prof
+    with fh:
+        for line in fh:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            if rec.get("type") == "assistant":
+                u = (rec.get("message") or {}).get("usage") or {}
+                prof["base"] = sum((u.get(k) or 0) for k in
+                                   ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+                if prof["base"]:
+                    break
+            a = rec.get("attachment")
+            if not isinstance(a, dict):
+                continue
+            kind = a.get("type")
+            if kind == "skill_listing" and isinstance(a.get("content"), str):
+                prof["skills"] += est_tokens(a["content"])
+                for entry in re.split(r"\n(?=- )", a["content"]):
+                    if not entry.startswith("- "):
+                        continue
+                    # "- plugin:skill: description" or "- skill: description"
+                    head = entry[2:].split("\n", 1)[0].split(": ", 1)[0].split(" ", 1)[0]
+                    source = head.split(":", 1)[0] if ":" in head else t("(personal and built-in skills)")
+                    prof["by_source"][source] += est_tokens(entry)
+            elif kind == "deferred_tools_delta":
+                prof["tools"] += est_tokens("\n".join(map(str, a.get("addedLines") or [])))
+            elif kind == "mcp_instructions_delta":
+                prof["mcp"] += est_tokens("\n".join(map(str, a.get("addedBlocks") or [])))
+    return prof
 
 
 def find_session_files(root, project, days, limit):
@@ -821,7 +1083,7 @@ def cmd_audit(args):
     if not files:
         print(t("No sessions matched."), file=sys.stderr)
         return 1
-    stats = [scan_session(f) for f in files]
+    stats = [with_subagents(scan_session(f)) for f in files]
 
     tot_calls, tot_bytes = defaultdict(int), defaultdict(int)
     all_results = []
@@ -838,13 +1100,17 @@ def cmd_audit(args):
     ranked = sorted(tot_bytes.items(), key=lambda kv: kv[1], reverse=True)[: args.top]
     all_results.sort(reverse=True)
     peak = max(s["peak"] for s in stats)
+    recache_total = sum(s["recache"] for s in stats)
 
     if args.json:
         print(json.dumps({
-            "sessions": len(stats),
+            "sessions": len(stats), "subagent_logs": sum(s["subagents"] for s in stats),
             "totals": dict(grand), "new_token_spend": new_spend, "peak_context": peak,
             "avg_context_per_message": (sum(x["avg_ctx"] * x["calls"] for x in stats) // max(1, sum(x["calls"] for x in stats))),
             "messages": sum(x["calls"] for x in stats),
+            "avg_start_context": sum(x["base"] for x in stats) // len(stats),
+            "reloads_after_pause": {"tokens": recache_total, "count": sum(x["recache_n"] for x in stats),
+                                    "cost_share": round(2 * recache_total / max(1, cost_units(grand)), 3)},
             "tool_result_tokens": {k: v // CHARS_PER_TOKEN for k, v in ranked},
             "heaviest_results": [
                 {"tokens": size // CHARS_PER_TOKEN, "tool": tool, "detail": d}
@@ -857,18 +1123,25 @@ def cmd_audit(args):
     print("{}  ({} {} {})".format(t("TOKEN AUDIT"), len(stats), t("session(s) under"), root))
     print("=" * 78)
     print("\n{}".format(t("SESSIONS (newest first)")))
-    print("{:<17}{:<30}{:>8}{:>10}{:>10}{:>10}{:>10}".format(
-        t("when"), t("project"), t("output"), "cache wr", "cache rd", t("peak ctx"), t("avg ctx")))
+    print("{:<17}{:<24}{:>8}{:>10}{:>10}{:>9}{:>10}{:>10}{:>12}".format(
+        t("when"), t("project"), t("output"), "cache wr", "cache rd", t("start"), t("peak ctx"),
+        t("avg ctx"), t("re-loads")))
     for s in sorted(stats, key=lambda x: x["mtime"], reverse=True):
         u = s["usage"]
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(s["mtime"]))
-        print("{:<17}{:<30}{:>8}{:>10}{:>10}{:>10}{:>10}".format(
-            when, s["project"][-29:], human(u["output"]), human(u["cache_write"]),
-            human(u["cache_read"]), human(s["peak"]), human(s["avg_ctx"])))
+        reload_txt = "{} ({})".format(human(s["recache"]), s["recache_n"]) if s["recache_n"] else "-"
+        print("{:<17}{:<24}{:>8}{:>10}{:>10}{:>9}{:>10}{:>10}{:>12}".format(
+            when, s["project"][-23:], human(u["output"]), human(u["cache_write"]),
+            human(u["cache_read"]), human(s["base"]), human(s["peak"]), human(s["avg_ctx"]), reload_txt))
     print("\n{}: output {} | {} {} | {} {} | {} ~{}".format(
         t("Totals"), human(grand["output"]), t("cache writes"), human(grand["cache_write"]),
         t("cache reads"), human(grand["cache_read"]), t("new-token spend"), human(new_spend)))
     print(t("(cache reads are the cheap path; peak ctx is the largest context a single message carried)"))
+    print(t("(start = context before any work; re-loads = context re-written after a pause, with how many times)"))
+    n_sub = sum(s["subagents"] for s in stats)
+    if n_sub:
+        print(t("(includes {count} subagent log(s): their cost is added to the session that started them)",
+                count=n_sub))
 
     print("\n{}".format(t("TOOL RESULT VOLUME (what entered the context, est. tokens)")))
     print("{:<22}{:>8}{:>15}{:>10}".format(t("tool"), t("calls"), "chars", "~tokens"))
@@ -898,6 +1171,11 @@ def cmd_audit(args):
         tips.append(t("A session reached ~{tokens} tokens of context in one message. Past roughly 150k, "
                       "quality and cost both suffer: write a handover and /clear between tasks.",
                       tokens=human(peak)))
+    reload_share = 2 * recache_total / max(1, cost_units(grand))
+    if reload_share >= 0.10:
+        tips.append(t("Coming back to long sessions after a pause was ~{pct}% of the cost ({count} re-loads). "
+                      "Write the handover before a break and start a new chat when you come back.",
+                      pct=int(round(100 * reload_share)), count=sum(s["recache_n"] for s in stats)))
     if not tips:
         tips.append(t("Nothing pathological in this window. Keep clearing between tasks and writing handovers."))
     for tip in tips:
@@ -948,10 +1226,34 @@ def objective_state(root):
     return "\n".join(lines)
 
 
+def session_rule(root):
+    """'One task per session' block, with the numbers of the latest session
+    of this project so the next reader sees why it matters."""
+    lines = [t("- Open a NEW chat (or /clear) and do the Next step below, or what the user asks in their first message: one task only.\n"
+               "- When it is done and committed: write a new handover and open another new chat. "
+               "Do not start a second task in the same session.\n"
+               "- Before a long break (over 1 h), write the handover first; do not come back to a long chat.")]
+    try:
+        logs = claude_home() / "projects"
+        files, _slug = find_session_files(logs, str(root), None, 1) if logs.is_dir() else (None, None)
+        if files:
+            s = scan_session(files[0])
+            reload = t(" and was re-loaded {n} time(s) after a pause (~{tok} tokens)",
+                       n=s["recache_n"], tok=human(s["recache"])) if s["recache_n"] else ""
+            if s["peak"] > 100_000 or s["recache_n"]:
+                lines.append(t("- Why: the session that wrote this reached ~{peak} tokens of context{reload}. "
+                               "Past ~150k quality drops and every message costs more; one task per session is what saves the most.",
+                               peak=human(s["peak"]), reload=reload))
+    except Exception:
+        pass
+    return "\n".join(lines)
+
+
 def handover_template(root, state):
     title = "# {} - {} - {}".format(t("Handover"), root.name, datetime.now().strftime("%Y-%m-%d"))
     parts = [
         title, "",
+        "## {}".format(t("Rule for the next session")), session_rule(root), "",
         "## {}".format(t("Goal")), t("<one or two sentences: what this work is for>"), "",
         "## {}".format(t("State")),
         t("- Done: <shipped and verified>\n- In flight: <started, and exactly how far it got>\n"
@@ -1004,7 +1306,7 @@ def cmd_handover(args):
         changed = ensure_gitignored(root, args.file)
         if changed:
             print(t("Added HANDOVER.md to {path} so it is not committed by accident.", path=changed))
-    print(t('Next session: "Read HANDOVER.md and continue from Next step."'))
+    print(t('Next session: open a new chat and type "{phrase}".', phrase=continue_phrase()))
     return 0
 
 
@@ -1014,7 +1316,15 @@ def cmd_handover(args):
 # --------------------------------------------------------------------------
 
 HOOK_THRESHOLD = 150_000   # warn once the context passes this many tokens
-HOOK_STEP = 50_000         # then warn again only after it grows this much more
+HOOK_STEP = 25_000         # (unused since 0.2.4: two fixed levels instead)
+HOOK_STRONG_EXTRA = 100_000  # second and last warning this far past the threshold
+PAUSE_MAX_NOTICES = 2      # pause warnings per session (more is noise)
+COORD_MIN_SESSIONS = 3     # a session that started this many side sessions is a coordinator
+PAUSE_SECONDS = 3600       # idle this long and the prompt cache has expired
+PAUSE_MIN_CONTEXT = 100_000  # ... which only matters when re-loading a big context
+RECACHE_GAP = PAUSE_SECONDS  # audit: a cache write after this many idle seconds is a re-load (same as the hook)
+RECACHE_MIN = 30_000       # ... when it is this big (smaller writes are normal growth)
+PLUGIN_WARN_TOKENS = 1_500  # doctor: flag a plugin whose skill descriptions cost this much per message
 STATE_DIR = ".frugal"
 STATE_FILE = "STATE.md"
 
@@ -1039,11 +1349,39 @@ def read_hook_input():
 
 def current_context(transcript_path):
     """Tokens carried by the most recent assistant message (0 when unknown)."""
+    return last_assistant(transcript_path)[0]
+
+
+def parse_ts(value):
+    """Epoch seconds from a log timestamp like 2026-10-21T18:05:00.000Z (None if absent)."""
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def first_timestamp(transcript_path):
+    try:
+        with Path(transcript_path).open(encoding="utf-8", errors="replace") as fh:
+            for _i, line in zip(range(50), fh):
+                try:
+                    ts = parse_ts(json.loads(line).get("timestamp"))
+                except (ValueError, AttributeError):
+                    continue
+                if ts:
+                    return ts
+    except (OSError, TypeError, ValueError):
+        pass
+    return None
+
+
+def last_assistant(transcript_path):
+    """(context tokens, epoch time) of the most recent assistant message; (0, None) when unknown."""
     try:
         p = Path(transcript_path)
         size = p.stat().st_size
     except (OSError, TypeError, ValueError):
-        return 0
+        return 0, None
     for tail in (400_000, 8_000_000):
         try:
             with p.open("rb") as fh:
@@ -1051,7 +1389,7 @@ def current_context(transcript_path):
                     fh.seek(size - tail)
                 chunk = fh.read().decode("utf-8", errors="replace")
         except OSError:
-            return 0
+            return 0, None
         for line in reversed(chunk.splitlines()):
             try:
                 rec = json.loads(line)
@@ -1063,10 +1401,10 @@ def current_context(transcript_path):
             total = sum((u.get(k) or 0) for k in
                         ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             if total:
-                return total
+                return total, parse_ts(rec.get("timestamp"))
         if size <= tail:
             break
-    return 0
+    return 0, None
 
 
 def _marker_path(session_id):
@@ -1075,51 +1413,193 @@ def _marker_path(session_id):
     return Path(tempfile.gettempdir()) / ("frugal-warned-" + safe + ".txt")
 
 
-def hook_prompt(data, threshold=HOOK_THRESHOLD):
-    """UserPromptSubmit: stdout is added to Claude's context, so print only
-    when the context is large and we have not warned at this size yet."""
-    ctx = current_context(data.get("transcript_path"))
-    if ctx < threshold:
-        return ""
-    marker = _marker_path(data.get("session_id"))
+def _read_marker(session_id):
+    """Per-session warning state: {"level": 0-2, "pause": n, "coord": 0/1, "ho": mtime}."""
     try:
-        last = int(marker.read_text().strip() or 0)
+        raw = _marker_path(session_id).read_text().strip()
+        state = json.loads(raw) if raw.startswith("{") else {"level": 1 if raw else 0}
+        return state if isinstance(state, dict) else {}
     except (OSError, ValueError):
-        last = 0
-    if last and ctx < last + HOOK_STEP:
-        return ""
+        return {}
+
+
+def _write_marker(session_id, state):
     try:
-        marker.write_text(str(ctx))
+        _marker_path(session_id).write_text(json.dumps(state))
     except OSError:
         pass
-    return t("[Frugal] This session's context is now ~{k}k tokens (threshold {limit}k). "
-             "Every new message re-sends all of it and quality drops. "
-             "Do what the user asked first. Then, at the very END of your reply, add this short notice "
-             "(translate nothing, keep the code block exactly):\n"
+
+
+def _transcript_bytes(transcript_path):
+    try:
+        return Path(transcript_path).read_bytes()
+    except (OSError, TypeError, ValueError):
+        return b""
+
+
+def count_side_sessions(raw):
+    """How many sessions this conversation started (start_session tool calls)."""
+    return len(re.findall(rb'"name":\s*"mcp__ccd_session__start_session"', raw))
+
+
+def wrote_handover(raw):
+    """True when this conversation itself wrote HANDOVER.md (not another session).
+
+    Only Claude's own tool calls count: the SessionStart hook and the warnings put the
+    words `handover --write` in every transcript, so a plain text search always matched."""
+    for line in raw.splitlines():
+        if b'"tool_use"' not in line or not re.search(rb"(?i)handover", line):
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or rec.get("type") != "assistant":
+            continue
+        content = (rec.get("message") or {}).get("content")
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict) or b.get("type") != "tool_use":
+                continue
+            inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+            name = b.get("name")
+            if name in ("Bash", "PowerShell") and re.search(
+                    r"frugal\.py\b.*\bhandover\b.*--write", str(inp.get("command") or "")):
+                return True
+            if name in ("Write", "Edit", "MultiEdit") and re.search(
+                    r"(^|[\\/])HANDOVER\.md$", str(inp.get("file_path") or "")):
+                return True
+    return False
+
+
+def save_word():
+    """The one word the user types to save the progress (no commands to copy)."""
+    return t("save")
+
+
+def continue_phrase():
+    """What the user types in the new chat to pick up the saved progress."""
+    return t("Continue where we left off")
+
+
+def _save_how(extra=""):
+    """For Claude only: how to save the progress when the user types the save word."""
+    return t("run `python \"{script}\" --lang {lang} handover --write` (it writes HANDOVER.md) and fill in its "
+             "<placeholders> (max 40 lines): goal, decisions, files changed, pending items, exact next step, "
+             "uncommitted changes and tools outside the repository{extra}. Keep the \"Rule for the next session\" "
+             "section. Then end your reply with exactly this notice:\n"
              "---\n"
-             "Frugal: this conversation is getting long (~{k}k). To save tokens, do it NOW, do not wait to finish the task. STEP 1: copy and paste this:\n"
-             "```\n"
-             "Write HANDOVER.md (max 40 lines): goal, decisions made, files changed, pending items and the exact next step. "
-             "Include uncommitted changes and any tools or scripts that live outside the repository. "
-             "When you finish, end your reply with: Now type /clear, then paste this in the new session: "
-             "Read HANDOVER.md and continue from its next step. (put that sentence in a code block).\n"
-             "```\n"
-             "STEP 2: type /clear\n"
-             "STEP 3: in the new session, copy and paste this:\n"
-             "```\n"
-             "Read HANDOVER.md and continue from its next step.\n"
-             "```\n"
-             "---\n"
-             "Do not write the handover yourself unless the user asks.",
-             k=ctx // 1000, limit=threshold // 1000)
+             "**Frugal · Your progress is saved**\n"
+             "Now open a new chat and type:\n"
+             "```\n{phrase}\n```\n"
+             "---",
+             script=str(Path(__file__).resolve()), lang=LANG, extra=extra, phrase=continue_phrase())
+
+
+def _notice(why, notice, extra=None):
+    """A hook message: the reason (for Claude), the plain-words notice the user sees,
+    and, unless extra is "", what to do when the user types the save word."""
+    after = "" if extra == "" else t(
+        "If the user then writes «{word}» (or says yes to saving), do it yourself without asking anything "
+        "else: {how}\nDo not save on your own: wait for the user to write «{word}».",
+        word=save_word(), how=_save_how(extra or ""))
+    return t("{why} Do what the user asked first. Then, at the very END of your reply, add this notice as it is, "
+             "in plain words (you may put one fitting emoji before the title; no technical words, no commands):\n"
+             "---\n{notice}\n---\n{after}", why=why, notice=notice, after=after).rstrip()
+
+
+def hook_prompt(data, threshold=HOOK_THRESHOLD):
+    """UserPromptSubmit: stdout is added to Claude's context. Warn at most
+    once per level (threshold, threshold + HOOK_STRONG_EXTRA), a couple of
+    times after a pause, and once when this session coordinates side sessions."""
+    sid = data.get("session_id")
+    tpath = data.get("transcript_path")
+    ctx, last_ts = last_assistant(tpath)
+    state = _read_marker(sid)
+    side_event = "<side-sessions-event>" in str(data.get("prompt") or "")
+    raw = _transcript_bytes(tpath) if ctx >= PAUSE_MIN_CONTEXT else b""
+    children = count_side_sessions(raw)
+
+    # 1. A coordinator session that keeps waking up to re-load a big context.
+    if children >= COORD_MIN_SESSIONS and ctx >= threshold and not state.get("coord"):
+        state["coord"] = 1
+        _write_marker(sid, state)
+        return _notice(
+            t("[Frugal] This session started {n} side sessions and carries ~{k}k tokens. Every time one of them "
+              "finishes, this session wakes up and re-sends all of it (often at full price after a pause).",
+              n=children, k=ctx // 1000),
+            t("**Frugal · This conversation is coordinating {n} sessions**\n"
+              "Each time one of them finishes, this whole conversation is loaded again, and it is already long.\n"
+              "**What do I do?** Type **{word}** and I will write down how each session is doing, so you can "
+              "check their results from a new chat.", n=children, word=save_word()),
+            t(", plus each side session (name, id, what it is doing, what is left)"))
+
+    # 2. Back after a long pause: the cache expired, so this message re-wrote the whole context at full price.
+    if ctx >= PAUSE_MIN_CONTEXT and last_ts and time.time() - last_ts >= PAUSE_SECONDS:
+        if state.get("pause", 0) < PAUSE_MAX_NOTICES and not side_event:
+            state["pause"] = state.get("pause", 0) + 1
+            _write_marker(sid, state)
+            age = age_text(time.time() - last_ts)
+            return _notice(
+                t("[Frugal] This session was idle for {age} and carries ~{k}k tokens, so this message "
+                  "re-loaded all of it at full price (the cache expires after a pause).", age=age, k=ctx // 1000),
+                t("**Frugal · You came back after {age}**\n"
+                  "After a pause, a long conversation is loaded again in full, at full price.\n"
+                  "**What do I do?** To go on with this, type **{word}** and continue in a new chat. "
+                  "For a different task, just open a new chat.", age=age, word=save_word()))
+    if ctx < threshold:
+        return ""
+
+    # 3. This session wrote the handover but the user kept going instead of opening a new chat.
+    handover = Path(data.get("cwd") or ".") / "HANDOVER.md"
+    started = first_timestamp(tpath)
+    try:
+        ho_mtime = handover.stat().st_mtime
+    except OSError:
+        ho_mtime = 0
+    if started and ho_mtime > started and state.get("ho") != ho_mtime and wrote_handover(raw):
+        state["ho"] = ho_mtime
+        _write_marker(sid, state)
+        return _notice(
+            t("[Frugal] HANDOVER.md was already written in this session ({age} ago) but the conversation "
+              "goes on at ~{k}k tokens.", age=age_text(time.time() - ho_mtime), k=ctx // 1000),
+            t("**Frugal · Your progress is already saved**\n"
+              "To stop spending here, open a new chat and type:\n"
+              "```\n{phrase}\n```", phrase=continue_phrase()),
+            "")
+
+    # 4. Two levels only: a normal notice at the threshold, a strong one HOOK_STRONG_EXTRA later. Then silence.
+    level = 2 if ctx >= threshold + HOOK_STRONG_EXTRA else 1
+    if state.get("level", 0) >= level:
+        return ""
+    state["level"] = level
+    _write_marker(sid, state)
+    if level == 2:
+        return _notice(
+            t("[Frugal] LAST NOTICE: this session is now ~{k}k tokens, far past the {limit}k threshold. Each message "
+              "costs several times what it would in a new chat and answers get worse.",
+              k=ctx // 1000, limit=threshold // 1000),
+            t("**Frugal · Last notice: this conversation is very long**\n"
+              "Going on here costs several times more than in a new chat, and answers get worse.\n"
+              "**What do I do?** Type **{word}** and I will leave everything ready to go on in a new chat.",
+              word=save_word()))
+    return _notice(
+        t("[Frugal] This session's context is now ~{k}k tokens (threshold {limit}k). Every new message re-sends "
+          "all of it and quality drops.", k=ctx // 1000, limit=threshold // 1000),
+        t("**Frugal · This conversation is getting long**\n"
+          "Every new message costs more and answers can get worse. You can go on in a new chat without losing anything.\n"
+          "**What do I do?** Type **{word}** and I will leave everything ready.\n"
+          "*If your next request is a different task, no need to save: just open a new chat.*", word=save_word()))
 
 
 def age_text(seconds):
+    """'20 minutes', '1 hour', '3 days': read by the user, so whole words."""
     if seconds < 3600:
-        return "{} min".format(max(1, int(seconds // 60)))
-    if seconds < 86400:
-        return "{} h".format(int(seconds // 3600))
-    return "{} d".format(int(seconds // 86400))
+        n, one, many = max(1, int(seconds // 60)), t("minute"), t("minutes")
+    elif seconds < 86400:
+        n, one, many = int(seconds // 3600), t("hour"), t("hours")
+    else:
+        n, one, many = int(seconds // 86400), t("day"), t("days")
+    return "{} {}".format(n, one if n == 1 else many)
 
 
 def hook_start(data, max_age_days=14):
@@ -1142,6 +1622,14 @@ def hook_start(data, max_age_days=14):
                            "read it first and resume from its next step; otherwise ignore it.",
                            name=str(rel).replace("\\", "/"), age=age_text(age)))
             break
+    lines.append(t("[Frugal] One task per session. When the task is done (and committed, if there is git), tell the "
+                   "user in plain words that they can go on in a new chat without losing anything by typing **{word}**. "
+                   "If the user writes «{word}», save the progress: run `python \"{script}\" --lang {lang} handover --write`, "
+                   "fill in its <placeholders> (max 40 lines), keep its \"Rule for the next session\" section, and end by "
+                   "telling them to open a new chat and type «{phrase}» (that phrase in a code block). "
+                   "If the user writes «{phrase}», read HANDOVER.md and continue from its next step. "
+                   "Do not write HANDOVER.md from scratch.",
+                   word=save_word(), phrase=continue_phrase(), lang=LANG, script=str(Path(__file__).resolve())))
     return "\n".join(lines)
 
 
@@ -1167,7 +1655,7 @@ def cmd_status(args):
         return 1
     latest = files[0]
     ctx = current_context(str(latest))
-    limit = args.threshold
+    limit = args.threshold or _hook_threshold(root) or env_int("FRUGAL_THRESHOLD", HOOK_THRESHOLD)
     print(t("Latest session: {name}", name=latest.stem))
     print(t("Context now: ~{k}k tokens (warning threshold {limit}k)", k=ctx // 1000, limit=limit // 1000))
     found = False
@@ -1183,23 +1671,35 @@ def cmd_status(args):
                         names=", ".join(n for n, _e in present)))
     if not found:
         print(t("No Frugal hooks found. Run: init-config --global --hooks --apply"))
-    marker = _marker_path(latest.stem)
-    try:
-        last = int(marker.read_text().strip() or 0)
-    except (OSError, ValueError):
-        last = 0
-    if last:
-        print(t("Last warning was at ~{k}k tokens", k=last // 1000))
+    level = _read_marker(latest.stem).get("level", 0)
+    strong = limit + HOOK_STRONG_EXTRA
     if ctx < limit:
         print(t("Verdict: the context is still under the threshold, so no warning is expected yet."))
-    elif last and ctx < last + HOOK_STEP:
-        print(t("Verdict: it already warned at ~{k}k; the next warning comes at ~{next}k.",
-                k=last // 1000, next=(last + HOOK_STEP) // 1000))
+    elif level >= 2:
+        print(t("Verdict: it already gave the last notice (past ~{k}k); no more warnings in this session.",
+                k=strong // 1000))
+    elif level == 1 and ctx < strong:
+        print(t("Verdict: it already warned at the {limit}k threshold; the last notice comes at ~{next}k.",
+                limit=limit // 1000, next=strong // 1000))
     else:
         print(t("Verdict: the context is over the threshold and no warning is recorded yet. "
                 "The warning is checked when you send your next message: send one and look at the end of the reply. "
                 "If it does not appear, reopen Claude Code (hooks load only at startup) and try again."))
     return 0
+
+
+def _hook_threshold(root):
+    """The --threshold the installed prompt hook really uses, so status
+    reports the same limit the warning fires at."""
+    for settings in (root / ".claude" / "settings.local.json", root / ".claude" / "settings.json",
+                     claude_home() / "settings.json"):
+        data, _err = load_json_file(settings)
+        for group in ((data or {}).get("hooks") or {}).get("UserPromptSubmit") or []:
+            for hook in (group or {}).get("hooks") or []:
+                m = re.search(r"hook prompt.*--threshold[ =](\d+)", str((hook or {}).get("command", "")))
+                if m:
+                    return int(m.group(1))
+    return None
 
 
 def cmd_hook(args):
@@ -1370,7 +1870,8 @@ def build_parser():
 
     st = sub.add_parser("status", parents=[common], help="check the latest session's context and whether the hooks are working")
     st.add_argument("--project", default=".")
-    st.add_argument("--threshold", type=int, default=env_int("FRUGAL_THRESHOLD", HOOK_THRESHOLD))
+    st.add_argument("--threshold", type=int, default=None,
+                    help="default: the --threshold of the installed prompt hook, else 150000")
     st.set_defaults(func=cmd_status)
 
     k = sub.add_parser("hook", parents=[common], help="entry point used by the hooks (not meant to be run by hand)")
