@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 — frugal (Claude) 0.2.8: tema nuevo → chat nuevo
+- Pasado el umbral, y ya dado el aviso, cada mensaje nuevo del usuario lleva una línea solo para Claude (~110
+  tokens; el usuario no ve nada): si el mensaje empieza una tarea nueva sin relación, Claude no la empieza ahí;
+  dice en una frase que costará menos en un chat nuevo y deja el pedido listo para pegar. Una pregunta corta sin
+  herramientas se responde ahí. Si sigue con la misma tarea (o es «guardar»), Claude continúa sin mencionarlo.
+  No se añade en los avisos de sesiones laterales.
+- Por qué: en la auditoría de 60 días (49 sesiones), el 62 % del contexto leído en las sesiones avisadas ocurrió
+  después del primer aviso, casi todo con temas nuevos en el mismo chat. Ahorro estimado: ~11 % del total.
+
 ## 0.3.1 — skill de Claude al día (frugal 0.2.7)
 - Publica en el repo los cambios 0.2.2 a 0.2.7 de `skills/frugal/`, que hasta ahora solo estaban en la copia
   instalada (`~/.claude/skills/frugal`). También actualiza `tests/test_frugal.py`.

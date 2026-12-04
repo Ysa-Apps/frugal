@@ -29,7 +29,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "0.2.7"
+__version__ = "0.2.8"
 
 CHARS_PER_TOKEN = 4  # rough estimate, good enough to rank things
 
@@ -341,6 +341,15 @@ ES = {
         "diciéndole que abra un chat nuevo y escriba «{phrase}» (esa frase en un bloque de código). "
         "Si el usuario escribe «{phrase}», lee HANDOVER.md y continúa desde su siguiente paso. "
         "No escribas HANDOVER.md desde cero.",
+    "[Frugal] This conversation is past the {limit}k threshold. If this message starts a new task unrelated to "
+    "the current one, do not start it here: say in one plain sentence that it will cost less and go better in a "
+    "new chat, and give the request in a code block to paste there. A short question that needs no tools can be "
+    "answered here. If it goes on with the current task (or is «{word}»), carry on and say nothing about this.":
+        "[Frugal] Esta conversación ya pasó el umbral de {limit}k. Si este mensaje empieza una tarea nueva sin relación "
+        "con la actual, no la empieces aquí: di en una frase sencilla que costará menos y saldrá mejor en un chat "
+        "nuevo, y deja el pedido en un bloque de código para pegarlo allí. Una pregunta corta que no necesita "
+        "herramientas se puede responder aquí. Si sigue con la tarea actual (o es «{word}»), continúa y no digas "
+        "nada de esto.",
 }
 
 
@@ -1510,7 +1519,8 @@ def _notice(why, notice, extra=None):
 def hook_prompt(data, threshold=HOOK_THRESHOLD):
     """UserPromptSubmit: stdout is added to Claude's context. Warn at most
     once per level (threshold, threshold + HOOK_STRONG_EXTRA), a couple of
-    times after a pause, and once when this session coordinates side sessions."""
+    times after a pause, and once when this session coordinates side sessions. Between and after the
+    notices, a short line for Claude only: a new, unrelated task goes to a new chat."""
     sid = data.get("session_id")
     tpath = data.get("transcript_path")
     ctx, last_ts = last_assistant(tpath)
@@ -1567,10 +1577,12 @@ def hook_prompt(data, threshold=HOOK_THRESHOLD):
               "```\n{phrase}\n```", phrase=continue_phrase()),
             "")
 
-    # 4. Two levels only: a normal notice at the threshold, a strong one HOOK_STRONG_EXTRA later. Then silence.
+    # 4. Two levels only: a normal notice at the threshold, a strong one HOOK_STRONG_EXTRA later. Then only the topic guard.
     level = 2 if ctx >= threshold + HOOK_STRONG_EXTRA else 1
     if state.get("level", 0) >= level:
-        return ""
+        # 5. Already warned: a short line for Claude only (the user sees nothing), so a new, unrelated task
+        #    goes to a new chat instead of riding on this long context. Side-session wake-ups are not tasks.
+        return "" if side_event else topic_guard(threshold)
     state["level"] = level
     _write_marker(sid, state)
     if level == 2:
@@ -1589,6 +1601,15 @@ def hook_prompt(data, threshold=HOOK_THRESHOLD):
           "Every new message costs more and answers can get worse. You can go on in a new chat without losing anything.\n"
           "**What do I do?** Type **{word}** and I will leave everything ready.\n"
           "*If your next request is a different task, no need to save: just open a new chat.*", word=save_word()))
+
+
+def topic_guard(threshold):
+    """Past the threshold, after the notices: new topics were most of the cost of long sessions."""
+    return t("[Frugal] This conversation is past the {limit}k threshold. If this message starts a new task unrelated to "
+             "the current one, do not start it here: say in one plain sentence that it will cost less and go better in a "
+             "new chat, and give the request in a code block to paste there. A short question that needs no tools can be "
+             "answered here. If it goes on with the current task (or is «{word}»), carry on and say nothing about this.",
+             limit=threshold // 1000, word=save_word())
 
 
 def age_text(seconds):

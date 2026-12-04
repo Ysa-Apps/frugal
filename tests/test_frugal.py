@@ -478,17 +478,39 @@ class TestHooks(TempProject):
         self.assertIn("handover --write", out)
         self.assertIn("new chat", out)
         _, again, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
-        self.assertEqual(again.strip(), "")
-        make_transcript(tr, 215_000)  # grew, but not to the second level: stays quiet
+        self.assert_topic_guard_only(again)
+        make_transcript(tr, 215_000)  # grew, but not to the second level: no new notice
         _, quiet, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
-        self.assertEqual(quiet.strip(), "")
+        self.assert_topic_guard_only(quiet)
         make_transcript(tr, 260_000)  # second and last level
         _, last, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
         self.assertIn("LAST NOTICE", last)
         self.assertIn("260k", last)
         make_transcript(tr, 400_000)
         _, done, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid})
-        self.assertEqual(done.strip(), "")
+        self.assert_topic_guard_only(done)
+
+    def assert_topic_guard_only(self, out):
+        """After a notice: one line for Claude, nothing for the user to see."""
+        self.assertIn("new task unrelated", out)
+        self.assertIn("code block", out)
+        self.assertNotIn("---", out)
+        self.assertNotIn("HANDOVER", out)
+        self.assertEqual(len(out.strip().splitlines()), 1)
+
+    def test_topic_guard_spanish_and_not_on_side_session_wakeups(self):
+        tr = self.root / "t.jsonl"
+        sid = "guard-%d" % os.getpid()
+        self.addCleanup(lambda: frugal._marker_path(sid).exists() and frugal._marker_path(sid).unlink())
+        make_transcript(tr, 160_000)
+        self.hook("prompt", {"transcript_path": str(tr), "session_id": sid}, lang="es")  # the notice
+        _, out, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid}, lang="es")
+        self.assertIn("tarea nueva sin relación", out)
+        self.assertIn("«guardar»", out)
+        self.assertIn("umbral de 150k", out)
+        _, wake, _ = self.hook("prompt", {"transcript_path": str(tr), "session_id": sid,
+                                          "prompt": "<side-sessions-event>done</side-sessions-event>"}, lang="es")
+        self.assertEqual(wake.strip(), "")
 
     def test_prompt_hook_coordinator_session_warned_once(self):
         tr = self.root / "t.jsonl"
